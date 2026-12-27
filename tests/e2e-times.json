@@ -20,6 +20,7 @@
   "e2e-lao-zhang.test.mjs": 10,
   "e2e-link.test.mjs": 45,
   "e2e-luck-compass.test.mjs": 4,
+  "e2e-luck-reading.test.mjs": 41,
   "e2e-metronome.test.mjs": 21,
   "e2e-notes-ask.test.mjs": 9,
   "e2e-odd-word.test.mjs": 25,
