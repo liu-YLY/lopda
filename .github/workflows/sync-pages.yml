@@ -1,0 +1,59 @@
+name: Sync upstream and deploy Pages
+on:
+  schedule:
+    - cron: '17 1 * * 1' # Monday 09:17 Asia/Shanghai
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency:
+  group: personal-pages
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.repository == 'liu-YLY/lopda' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Merge upstream without importing workflows
+        if: github.event_name != 'push'
+        run: |
+          git fetch --no-tags https://github.com/nowheremanx/lopda.git main
+          if git merge-base --is-ancestor FETCH_HEAD HEAD; then
+            echo 'Already up to date' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git merge --no-ff --no-commit FETCH_HEAD
+          git restore --source=HEAD --staged --worktree -- .github/workflows
+          git commit -m "Sync nowheremanx/lopda at $(git rev-parse --short FETCH_HEAD)"
+          git push origin HEAD:main
+      - name: Prepare static site
+        run: |
+          mkdir "$RUNNER_TEMP/site"
+          git archive HEAD -- index.html runtime sdk registry site docs events gallery special LICENSE LICENSING.md NOTICE | tar -x -C "$RUNNER_TEMP/site"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
