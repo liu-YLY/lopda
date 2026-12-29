@@ -3,8 +3,6 @@ on:
   schedule:
     - cron: '17 1 * * 1' # Monday 09:17 Asia/Shanghai
   workflow_dispatch:
-  push:
-    branches: [main]
 
 concurrency:
   group: personal-pages
@@ -18,17 +16,19 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      updated: ${{ steps.sync.outputs.updated }}
     steps:
       - uses: actions/checkout@v6
         with:
           ref: main
           fetch-depth: 0
       - name: Merge upstream without importing workflows
-        if: github.event_name != 'push'
+        id: sync
         run: |
           git fetch --no-tags https://github.com/nowheremanx/lopda.git main
           if git merge-base --is-ancestor FETCH_HEAD HEAD; then
-            echo 'Already up to date' >> "$GITHUB_STEP_SUMMARY"
+            echo 'Already up to date. Skipping Pages deployment.' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           git config user.name 'github-actions[bot]'
@@ -37,16 +37,20 @@ jobs:
           git restore --source=HEAD --staged --worktree -- .github/workflows
           git commit -m "Sync nowheremanx/lopda at $(git rev-parse --short FETCH_HEAD)"
           git push origin HEAD:main
+          echo "updated=true" >> "$GITHUB_OUTPUT"
       - name: Prepare static site
+        if: steps.sync.outputs.updated == 'true'
         run: |
           mkdir "$RUNNER_TEMP/site"
           git archive HEAD -- index.html runtime sdk registry site docs events gallery special LICENSE LICENSING.md NOTICE | tar -x -C "$RUNNER_TEMP/site"
       - uses: actions/upload-pages-artifact@v4
+        if: steps.sync.outputs.updated == 'true'
         with:
           path: ${{ runner.temp }}/site
 
   deploy:
     needs: publish
+    if: needs.publish.outputs.updated == 'true'
     runs-on: ubuntu-latest
     permissions:
       pages: write
